@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 
@@ -10,6 +10,9 @@ import SnpVisual from "./SnpVisual";
 import CountUp from "./CountUp";
 import CovidVisual from "./CovidVisual";
 import ScLabVisual from "./ScLabVisual";
+import SixteenSVisual from "./SixteenSVisual";
+import AgingVisual from "./AgingVisual";
+import WipModal, { type WipInfo } from "./WipModal";
 
 import { FOLD_CHANGE_ROWS, SUMMARY, shortCellTypeLabel } from "@/lib/sc-covid";
 import { VARIANTS as SNP_VARIANTS } from "@/lib/snp-summary";
@@ -50,6 +53,9 @@ type ProjectCardData = {
   cta?: string;
   // Small print under the description.
   note?: string;
+  // Not public yet: the card shows an "In progress" badge and opens a
+  // contact popup instead of a case study.
+  wip?: WipInfo;
 };
 
 // Biggest COVID-19 expansion in the dataset (rows are sorted descending by
@@ -79,6 +85,23 @@ const PROJECTS: ProjectCardData[] = [
       ],
     },
     visual: <GutPilotVisual />,
+  },
+
+  {
+    slug: "16s-classifier",
+    eyebrow: "Machine learning · Microbiome",
+    title: "A hierarchical classifier for 16S rRNA",
+    description:
+      "Naive Bayes, one taxonomy rank at a time. Chaining the ranks made errors flow down the tree, so I score the whole path and pick the most likely lineage. The data is split by 95% sequence clusters, so the test set has no near-copies of the training set.",
+    tags: ["Python", "scikit-learn", "Naive Bayes", "16S rRNA", "SILVA"],
+    stat: {
+      headlineValue: "301,793",
+      headlineLabel: "16S sequences, split by sequence cluster to avoid leakage",
+      subStats: [],
+    },
+    visual: <SixteenSVisual />,
+    cta: "Ask me about it",
+    wip: { shortName: "16S classifier" },
   },
 
   {
@@ -146,6 +169,24 @@ const PROJECTS: ProjectCardData[] = [
   },
 
   {
+    slug: "aging-agent",
+    eyebrow: "AI agent · Single-cell · Team project",
+    title: "Human Cellular Aging Agent",
+    description:
+      "I built the core of an AI agent app that takes single-cell data from raw files to a final report with one command. It writes and runs its own analysis code, logs each decision, and simulates how transcription factors might shift aging cells.",
+    tags: ["Python", "Claude API", "Scanpy", "CellOracle", "Docker"],
+    stat: {
+      headlineValue: "11",
+      headlineLabel: "pipeline stages, from raw data to report",
+      subStats: [],
+    },
+    visual: <AgingVisual />,
+    countUpHeadline: true,
+    cta: "Ask me about it",
+    wip: { shortName: "aging agent", credit: "Team project with Heather Ho" },
+  },
+
+  {
     slug: "sc-lab",
     eyebrow: "Interactive tool · Built and shared",
     title: "Single-cell Lab: learn scRNA-seq analysis by running it",
@@ -168,8 +209,13 @@ function CardBody({ project }: { project: ProjectCardData }) {
   return (
     <div className="grid grid-cols-1 gap-10 md:grid-cols-12 md:items-center md:gap-8 lg:gap-12">
       <div className="md:col-span-6">
-        <span className="text-xs font-medium text-slate-500">
+        <span className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
           {project.eyebrow}
+          {project.wip && (
+            <span className="rounded-full bg-coral-100 px-2.5 py-0.5 text-coral-600">
+              In progress
+            </span>
+          )}
         </span>
         <h3 className="mt-3 text-2xl font-semibold tracking-tight text-balance text-slate-900 sm:text-3xl">
           {project.title}
@@ -194,7 +240,9 @@ function CardBody({ project }: { project: ProjectCardData }) {
         </ul>
         <span className="mt-8 inline-flex items-center gap-2 text-sm font-medium text-blue-600 transition-all duration-300 group-hover:gap-3">
           {project.cta ?? "View case study"}
-          <span aria-hidden>{project.href ? "\u2197" : "\u2192"}</span>
+          <span aria-hidden>
+            {project.wip ? "\u2709" : project.href ? "\u2197" : "\u2192"}
+          </span>
         </span>
       </div>
 
@@ -311,6 +359,7 @@ function useAutoPlayOnTouch() {
 export default function Projects() {
   const reduceMotion = useReducedMotion();
   const gridRef = useAutoPlayOnTouch();
+  const [wipProject, setWipProject] = useState<ProjectCardData | null>(null);
 
   // Each block fades in on its own as its top edge comes on screen. (One
   // reveal for the whole section waited until 10% of it was visible: on a
@@ -336,7 +385,19 @@ export default function Projects() {
           <div ref={gridRef} className="mt-10 grid grid-cols-1 gap-6 sm:mt-14">
             {PROJECTS.map((project) => (
               <motion.div key={project.slug} {...reveal}>
-                {project.href ? (
+                {project.wip ? (
+                  // A <button> can't hold the card's headings and lists, so
+                  // a full-size button sits on top of the card body instead.
+                  <div data-card className={`relative ${CARD_CLASS}`}>
+                    <CardBody project={project} />
+                    <button
+                      type="button"
+                      onClick={() => setWipProject(project)}
+                      aria-label={`${project.title}: in progress, contact me about it`}
+                      className="absolute inset-0 cursor-pointer rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-denim-500"
+                    />
+                  </div>
+                ) : project.href ? (
                   <a
                     href={project.href}
                     target="_blank"
@@ -358,6 +419,12 @@ export default function Projects() {
               </motion.div>
             ))}
           </div>
+
+          <WipModal
+            title={wipProject?.title ?? null}
+            info={wipProject?.wip ?? null}
+            onClose={() => setWipProject(null)}
+          />
 
           {GITHUB_PROJECTS.length > 0 && (
           <>
